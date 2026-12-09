@@ -150,17 +150,72 @@ def rms_skew_ms(hop_ms: float, frame_ms_: float) -> float:
 
 
 def quantisation_floor(hop_ms: float, frame_ms_: float) -> dict[str, Any]:
-    pass
+    a = _positive(hop_ms, "hop_ms")
+    b = _positive(frame_ms_, "frame_ms")
+
+    wc = worst_case_skew_ms(a, b)
+    rms = rms_skew_ms(a, b)
+
+    va = a * a
+    vb = b * b
+
+    if a >= b:
+        dominant = "hop"
+    else:
+        dominant = "frame"
+    share = max(va, vb) / (va + vb)
+
+    return {
+        "worst_case_ms": wc,
+        "rms_ms": rms,
+        "ratio": wc / rms,
+        "dominant": dominant,
+        "dominant_share": share,
+    }
 
 
 def stamp_triple(capture_s: float, available_s: float,
                  decided_s: float) -> dict[str, float]:
-    pass
+    c = _nonneg(capture_s, "capture_s")
+    a = _nonneg(available_s, "available_s")
+    d = _nonneg(decided_s, "decided_s")
+
+    if a < c or d < a:
+        raise ClockError("An event cannot be processed before it arrives or arrive before it is captured")
+
+    to_available_ms = (a - c) * MS_PER_S
+    to_decided_ms = (d - a) * MS_PER_S
+    total_ms = (d - c) * MS_PER_S
+
+    return {
+        "capture_s": c,
+        "available_s": a,
+        "decided_s": d,
+        "to_available_ms": to_available_ms,
+        "to_decided_ms": to_decided_ms,
+        "total_ms": total_ms,
+    }
 
 
 def clock_agreement_ms(readings_a: Sequence[float],
                        readings_b: Sequence[float]) -> float:
-    pass
+    a = list(readings_a)
+    b = list(readings_b)
+    if not a or not b:
+        raise ClockError("Either a or b empty")
+
+    if len(a) != len(b):
+        raise ClockError("Lengths not equal")
+
+    worst = 0.0
+    for x, y in zip(a, b):
+        x = _finite(x, "x")
+        y = _finite(y, "y")
+        difference = abs(x - y)
+        if difference > worst:
+            worst = difference
+
+    return worst * MS_PER_S
 
 
 def queue_ms(capture_s: float, available_s: float) -> float:
