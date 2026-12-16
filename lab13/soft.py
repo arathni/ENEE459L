@@ -186,22 +186,46 @@ def same_picture(gap_a: float, t_a: float, gap_b: float,
 
 
 def top_k_mass(probs: Sequence[float], k: int) -> float:
-    pass
+    p = sorted((float(x) for x in probs), reverse=True)
+    if k <= 0 or k > len(p):
+        raise SchemaError("k not within bounds")
+    return float(sum(p[:k]))
 
 
 def truncate_top_k(probs: Sequence[float], k: int) -> dict[str, Any]:
-    pass
+    p = [float(x) for x in probs]
+    if k <= 0 or k > len(p):
+        raise SchemaError("k not withn bounds")
+    order = sorted(range(len(p)), key=lambda i: (-p[i], i))
+    kept = order[:k]
+    mass = sum(p[i] for i in kept)
+    if mass <= 0.0:
+        raise SchemaError("mass must be positive")
+    out = [0.0] * len(p)
+    for i in kept:
+        out[i] = p[i] / mass
+    return {"probs": out, "kept": kept, "mass_kept": mass, "renormalised": True}
 
 
 def temperature_row(logits: Sequence[float], T: float, label_index: int,
                     k: int) -> dict[str, Any]:
-    pass
+    p = softmax_at(logits, T)
+    return {
+        "temperature": float(T),
+        "probs": p,
+        "wrong_mass": wrong_class_mass(p, label_index),
+        "entropy": entropy(p),
+        "top_k_mass": top_k_mass(p, k),
+    }
 
 
 def temperature_table(logits: Sequence[float],
                       temperatures: Iterable[float], label_index: int,
                       k: int) -> list[dict[str, Any]]:
-    pass
+    ts = [float(t) for t in temperatures]
+    if not ts:
+        raise SchemaError("ts is empty")
+    return [temperature_row(logits, t, label_index, k) for t in ts]
 
 
 def main(output_path: str | Path = "soft_outputs.json") -> dict[str, Any]:
